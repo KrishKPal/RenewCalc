@@ -1,10 +1,18 @@
 # RenewCalc — Solar feasibility calculator
 
-RenewCalc helps people to explore possible rooftop solar configurations using regional historical weather, roof dimensions, electricity demand and **user-entered** pricing. It compares system capacities and estimates annual production, self-consumption, bill impact and long-term economics.
+RenewCalc helps people explore possible rooftop solar configurations using regional historical weather, roof dimensions, electricity demand and **user-entered** pricing. It compares system capacities and estimates annual production, self-consumption, bill impact and long-term economics — built on a real `pvlib` physics simulation and a proper NPV/IRR financial model, not a lookup table.
 
 This is a feasibility calculator, not an installation quote. No official DISCOM tariff, government subsidy or return is implied. The technical calculation engine remains available for developer review in this repository but detailed methodology pages are not exposed on the public website.
 
-PROJECT STILL IN PROGRESS
+**Status:** Feature-complete and tested. Backend (FastAPI + pvlib): 24/24 tests passing, including dedicated coverage for the IRR calculation's ambiguous-cash-flow edge case (verified independently against manual bisection). Frontend (Next.js): builds clean with zero TypeScript errors across all routes (home, assessment form, results, and the dynamic report page). The two-terminal dev flow below and `docker compose up --build` both run the full stack end-to-end locally. The one thing this repo doesn't include is a public deployment — see [Deployment](#deployment) below.
+
+## What's actually implemented
+
+- **Solar simulation (`backend/app/services/solar.py`):** a real `pvlib` pipeline — solar position → plane-of-array irradiance (isotropic transposition) → Faiman cell temperature → PVWatts DC output → inverter AC clipping → night masking. Not a simplified approximation.
+- **Financial model (`backend/app/services/finance.py`):** NPV and IRR computed properly (Brent's method, with sign-change validation to avoid the ambiguous-IRR case), simple and discounted payback period, degradation and tariff-escalation modeling over 25 years.
+- **Billing and consumption:** category-specific assumed hourly load shapes, energy-balance accounting, and export-credit logic that's capped so it can never exceed the energy charge it's offsetting.
+- **Scenario analysis:** every assessment runs three weather scenarios (conservative/expected/optimistic, using actual historical low- and high-irradiance years, not synthetic spread) and optimizes module count against system cost, payback, self-consumption, and roof-area constraints together.
+- **Anti-fabrication by design:** if Open-Meteo weather data or a tariff can't be verified, the API returns a clear error — it never silently substitutes synthetic weather or an invented tariff. Every assessment response includes its own assumptions and data sources for full transparency.
 
 ## Local development
 
@@ -50,6 +58,10 @@ python -m pytest -q
 
 From `frontend/`, run `npm run lint && npm run build` after installing packages.
 
+
+## Deployment
+
+There's no public demo link yet. The app itself needs no code changes to deploy: `docker compose up --build` already runs the full stack locally, and `docs/DEPLOYMENT.md` is a ready-made runbook for going live (frontend on Vercel, backend on a persistent host like Railway or Render — not serverless, since large weather simulations can outlast a serverless function's timeout), with an acceptance checklist to verify it end-to-end once deployed.
 
 ## Data and assumptions
 

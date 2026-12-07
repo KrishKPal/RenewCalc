@@ -85,3 +85,63 @@ def test_degradation_can_change_self_consumption_non_linearly():
     values = future_bill_savings(solar,load,tariff,f)
     # PV surplus means 5% generation degradation does not reduce bill savings.
     assert values == pytest.approx([48*2*8]*5)
+
+
+def test_irr_matches_independent_bisection():
+    # A normal, single-sign-change cash flow stream should have one well-defined
+    # IRR. Verify financial_projection's brentq-based result against an
+    # independently implemented bisection on the same cash flows.
+    p = FinancialInput(horizon_years=10, tariff_escalation_year=0, maintenance_fraction_year=0,
+                        inverter_replacement_year=10, inverter_replacement_fraction=0,
+                        maintenance_escalation_year=0, discount_rate_year=0.08,
+                        panel_degradation_year=0)
+    result = financial_projection(capex_inr=100000, first_year_savings_inr=20000, params=p)
+
+    flows = [-100000] + [20000] * 10
+
+    def npv_at(rate: float) -> float:
+        return sum(flow / (1 + rate) ** year for year, flow in enumerate(flows))
+
+    lo, hi = -0.5, 5.0
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if npv_at(lo) * npv_at(mid) <= 0:
+            hi = mid
+        else:
+            lo = mid
+    expected_irr_pct = mid * 100
+
+    assert result["irr_pct"] == pytest.approx(expected_irr_pct, abs=0.05)
+
+
+def test_irr_suppressed_when_cash_flows_change_sign_more_than_once():
+    # A large inverter-replacement cost mid-horizon, against thin annual
+    # savings, can push cumulative cash flow negative -> positive -> negative
+    # -> positive (two sign changes). Per Descartes' rule of signs this can
+    # have multiple valid IRRs, so financial_projection should decline to
+    # report a single ambiguous figure rather than silently picking one.
+    p = FinancialInput(horizon_years=15, tariff_escalation_year=0, maintenance_fraction_year=0,
+                        inverter_replacement_year=8, inverter_replacement_fraction=0.9,
+                        maintenance_escalation_year=0, discount_rate_year=0.08,
+                        panel_degradation_year=0)
+    result = financial_projection(capex_inr=100000, first_year_savings_inr=15000, params=p)
+
+    flows = [row["net_cash_flow_inr"] for row in result["cash_flows"]]
+    sign_changes = sum(
+        np.sign(flows[i]) != np.sign(flows[i - 1])
+        for i in range(1, len(flows))
+        if flows[i] and flows[i - 1]
+    )
+    assert sign_changes > 1
+    assert result["irr_pct"] is None
+
+
+def test_irr_is_none_when_project_never_pays_back():
+    # All-negative cash flows (no sign change at all) must not produce an IRR.
+    p = FinancialInput(horizon_years=5, tariff_escalation_year=0, maintenance_fraction_year=0,
+                        inverter_replacement_year=5, inverter_replacement_fraction=0,
+                        maintenance_escalation_year=0, discount_rate_year=0.08,
+                        panel_degradation_year=0)
+    result = financial_projection(capex_inr=100000, first_year_savings_inr=0, params=p)
+    assert result["irr_pct"] is None
+    assert result["simple_payback_years"] is None
