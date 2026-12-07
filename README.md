@@ -1,24 +1,24 @@
-# RenewCalc — Solar feasibility calculator
+# RenewCalc: Solar feasibility calculator
 
-RenewCalc helps people explore possible rooftop solar configurations using regional historical weather, roof dimensions, electricity demand and **user-entered** pricing. It compares system capacities and estimates annual production, self-consumption, bill impact and long-term economics — built on a real `pvlib` physics simulation and a proper NPV/IRR financial model, not a lookup table.
+I built RenewCalc to answer a simple question properly instead of guessing: if I put solar panels on a given roof, what would I actually get back? It takes a roof's dimensions, a region's real historical weather, and someone's own electricity usage and pricing, and works out production, self-consumption, bill savings, and 25-year economics for a few different system sizes, using an actual `pvlib` physics simulation underneath instead of a spreadsheet lookup table.
 
-This is a feasibility calculator, not an installation quote. No official DISCOM tariff, government subsidy or return is implied. The technical calculation engine remains available for developer review in this repository but detailed methodology pages are not exposed on the public website.
+It's a feasibility calculator, not an installation quote. I'm not implying any official DISCOM tariff, government subsidy, or guaranteed return. The calculation engine is open for anyone to read in this repo, I just don't expose the detailed methodology on the public-facing site itself.
 
-**Status:** Feature-complete and tested. Backend (FastAPI + pvlib): 24/24 tests passing, including dedicated coverage for the IRR calculation's ambiguous-cash-flow edge case (verified independently against manual bisection). Frontend (Next.js): builds clean with zero TypeScript errors across all routes (home, assessment form, results, and the dynamic report page). The two-terminal dev flow below and `docker compose up --build` both run the full stack end-to-end locally. The one thing this repo doesn't include is a public deployment — see [Deployment](#deployment) below.
+Backend and frontend are both done and working. The backend has 24 passing tests (FastAPI + pvlib), the frontend builds clean with no TypeScript errors across every route, and the two-terminal dev setup below (or `docker compose up --build`) runs the whole thing locally end to end. What's missing is a public URL, see [Deployment](#deployment).
 
-## What's actually implemented
+## What it actually does
 
-- **Solar simulation (`backend/app/services/solar.py`):** a real `pvlib` pipeline — solar position → plane-of-array irradiance (isotropic transposition) → Faiman cell temperature → PVWatts DC output → inverter AC clipping → night masking. Not a simplified approximation.
-- **Financial model (`backend/app/services/finance.py`):** NPV and IRR computed properly (Brent's method, with sign-change validation to avoid the ambiguous-IRR case), simple and discounted payback period, degradation and tariff-escalation modeling over 25 years.
-- **Billing and consumption:** category-specific assumed hourly load shapes, energy-balance accounting, and export-credit logic that's capped so it can never exceed the energy charge it's offsetting.
-- **Scenario analysis:** every assessment runs three weather scenarios (conservative/expected/optimistic, using actual historical low- and high-irradiance years, not synthetic spread) and optimizes module count against system cost, payback, self-consumption, and roof-area constraints together.
-- **Anti-fabrication by design:** if Open-Meteo weather data or a tariff can't be verified, the API returns a clear error — it never silently substitutes synthetic weather or an invented tariff. Every assessment response includes its own assumptions and data sources for full transparency.
+- **Solar simulation** (`backend/app/services/solar.py`): a real `pvlib` pipeline, solar position, plane-of-array irradiance, cell temperature, DC output, inverter clipping, the works. I wanted this to be physically grounded, not a rough approximation.
+- **Financial model** (`backend/app/services/finance.py`): proper NPV and IRR (using Brent's method), simple and discounted payback, degradation and tariff escalation over 25 years. I also added a check for cash-flow streams with more than one sign change, since that can give you more than one mathematically valid IRR. Instead of picking one and pretending it's unambiguous, it just won't report an IRR for those cases.
+- **Billing and consumption**: assumed hourly load shapes by usage category, proper energy-balance accounting, and export credit that's capped so it can never exceed the bill it's offsetting.
+- **Scenario analysis**: every assessment runs three weather scenarios, conservative, expected, and optimistic, using real historical low- and high-irradiance years rather than made-up spread, and picks module count by weighing cost, payback, self-consumption, and roof area together.
+- **No silent guessing**: if the weather API or a tariff can't be verified, it returns a clear error instead of quietly making something up. Every result also comes back with the assumptions and data sources behind it, so nothing's a black box.
 
 ## Local development
 
-From the **repository root**, open two terminals:
+From the **repository root**, open two terminals.
 
-Terminal 1 — backend:
+Terminal 1, backend:
 
 ```bash
 python3.12 -m venv .venv
@@ -28,7 +28,7 @@ cd backend
 uvicorn app.main:app --reload --port 8000
 ```
 
-Terminal 2 — frontend:
+Terminal 2, frontend:
 
 ```bash
 cd frontend
@@ -39,7 +39,7 @@ npm run dev
 
 Open http://localhost:3000. The front end proxies `/api/v1/...` requests to the backend from `RENEWCALC_BACKEND_URL`, which defaults to `http://127.0.0.1:8000` locally. Opening http://localhost:8000/api/v1/health should return `status: ok`.
 
-**Important:** The Next.js development server and FastAPI server **must both be running**. An interactive map can load even if FastAPI is stopped; in that case searching and calculating cannot work.
+**Important:** the Next.js development server and FastAPI server **must both be running**. An interactive map can load even if FastAPI is stopped, but in that case searching and calculating won't work.
 
 ### Docker Compose
 
@@ -61,13 +61,13 @@ From `frontend/`, run `npm run lint && npm run build` after installing packages.
 
 ## Deployment
 
-There's no public demo link yet. The app itself needs no code changes to deploy: `docker compose up --build` already runs the full stack locally, and `docs/DEPLOYMENT.md` is a ready-made runbook for going live (frontend on Vercel, backend on a persistent host like Railway or Render — not serverless, since large weather simulations can outlast a serverless function's timeout), with an acceptance checklist to verify it end-to-end once deployed.
+No public demo yet. The app doesn't need any code changes to go live. `docker compose up --build` already runs the full stack locally, and `docs/DEPLOYMENT.md` walks through hosting it (frontend on Vercel, backend somewhere persistent like Railway or Render, since the weather simulations can take long enough to time out a serverless function).
 
 ## Data and assumptions
 
 - Regional hourly historical weather: Open-Meteo ERA5, supplied on request.
 - Solar simulation: pvlib, using configurable roof layout, tilt, azimuth, temperature effects and losses.
 - Demand: an assumed hourly profile derived from the user's inputs, **not** a smart-meter measurement.
-- Billing: user-supplied flat grid rate and optional assumed export compensation; no verified DISCOM tariffs, subsidies, demand charges or statutory settlement arrangements.
+- Billing: user-supplied flat grid rate and optional assumed export compensation. No verified DISCOM tariffs, subsidies, demand charges or statutory settlement arrangements.
 - Finance: 25-year cash flows with user-editable costs and escalation parameters. Results are scenarios, not guarantees.
-- Data-provider outages, missing pvlib, missing backend, or unavailable persistent storage return errors; synthetic observations are **never** silently substituted in the live product.
+- Data-provider outages, missing pvlib, missing backend, or unavailable persistent storage return errors. Synthetic observations are **never** silently substituted in the live product.
