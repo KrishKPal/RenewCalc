@@ -4,7 +4,7 @@ I built RenewCalc to answer a simple question properly instead of guessing: if I
 
 It's a feasibility calculator, not an installation quote. I'm not implying any official DISCOM tariff, government subsidy, or guaranteed return. The calculation engine is open for anyone to read in this repo, I just don't expose the detailed methodology on the public-facing site itself.
 
-Backend and frontend are both done and working. The backend has 24 passing tests (FastAPI + pvlib), the frontend builds clean with no TypeScript errors across every route, and the two-terminal dev setup below (or `docker compose up --build`) runs the whole thing locally end to end. What's missing is a public URL, see [Deployment](#deployment).
+Backend and frontend are both done and working. The backend has 24 passing tests (FastAPI + pvlib), the frontend builds clean with no TypeScript errors across every route, and the two-terminal dev setup below (or `docker compose up --build`) runs the whole thing locally end to end. 
 
 ## What it actually does
 
