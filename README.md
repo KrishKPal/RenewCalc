@@ -58,11 +58,6 @@ python -m pytest -q
 
 From `frontend/`, run `npm run lint && npm run build` after installing packages.
 
-
-## Deployment
-
-No public demo yet. The app doesn't need any code changes to go live. `docker compose up --build` already runs the full stack locally, and `docs/DEPLOYMENT.md` walks through hosting it (frontend on Vercel, backend somewhere persistent like Railway or Render, since the weather simulations can take long enough to time out a serverless function).
-
 ## Data and assumptions
 
 - Regional hourly historical weather: Open-Meteo ERA5, supplied on request.
